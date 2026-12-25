@@ -1,0 +1,93 @@
+workflows:
+  android-workflow:
+    name: Ifeoluwa's Place Android Debug
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    environment:
+      vars:
+        PACKAGE_NAME: "com.ifeoluwasplace.app"
+
+    scripts:
+      - name: Set Android SDK location
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+
+      - name: Generate Gradle Wrapper
+        script: |
+          gradle wrapper --gradle-version 8.14.1
+          chmod +x gradlew
+
+      - name: Build Ifeoluwa's Place Debug APK
+        script: |
+          ./gradlew clean assembleDebug --stacktrace
+
+    artifacts:
+      - app/build/outputs/apk/debug/app-debug.apk
+
+  ifeoluwas-place-release:
+    name: Ifeoluwa's Place Signed Release
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    environment:
+      android_signing:
+        - dd-kitchen-upload
+      vars:
+        PACKAGE_NAME: "com.ifeoluwasplace.app"
+
+    scripts:
+      - name: Set Android SDK location
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+
+      - name: Generate Gradle Wrapper
+        script: |
+          gradle wrapper --gradle-version 8.14.1
+          chmod +x gradlew
+
+      - name: Verify Android signing configuration
+        script: |
+          set -e
+          echo "Checking Android signing configuration..."
+
+          if [ -z "${CM_KEYSTORE_PATH:-}" ]; then
+            echo "ERROR: CM_KEYSTORE_PATH is not set."
+            exit 1
+          fi
+
+          if [ -z "${CM_KEYSTORE_PASSWORD:-}" ] ||
+             [ -z "${CM_KEY_ALIAS:-}" ] ||
+             [ -z "${CM_KEY_PASSWORD:-}" ]; then
+            echo "ERROR: Signing credentials are missing."
+            exit 1
+          fi
+
+          if [ ! -f "$CM_KEYSTORE_PATH" ]; then
+            echo "ERROR: Keystore file was not found."
+            exit 1
+          fi
+
+          echo "Signing configuration verified."
+
+      - name: Build signed Ifeoluwa's Place AAB
+        script: |
+          set -e
+          ./gradlew clean bundleRelease --stacktrace
+
+      - name: Verify release AAB
+        script: |
+          set -e
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+
+          if [ ! -f "$AAB" ]; then
+            echo "ERROR: Release AAB was not generated."
+            exit 1
+          fi
+
+          echo "Release AAB generated successfully."
+          ls -lh "$AAB"
+
+    artifacts:
+      - app/build/outputs/bundle/release/*.aab
+      - app/build/outputs/mapping/release/mapping.txt
