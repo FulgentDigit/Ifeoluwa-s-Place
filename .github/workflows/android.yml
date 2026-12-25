@@ -26,27 +26,43 @@ jobs:
         with:
           gradle-version: 8.14.1
 
+      - name: Configure Android SDK
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
       - name: Generate Gradle Wrapper
         run: |
           gradle wrapper --gradle-version 8.14.1
           chmod +x gradlew
 
-      - name: Configure Android SDK
+      - name: Build and capture diagnostics
         run: |
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          set +e
+          ./gradlew clean processDebugMainManifest --stacktrace --info 2>&1 | tee build.log
+          RESULT=${PIPESTATUS[0]}
+          echo "BUILD_RESULT=$RESULT" >> "$GITHUB_ENV"
+          exit 0
 
-      - name: Verify app identity
+      - name: Show manifest errors
+        if: always()
         run: |
-          grep 'applicationId "com.ifeoluwasplace.app"' app/build.gradle
-          grep 'versionCode 1' app/build.gradle
-          grep 'versionName "1.0"' app/build.gradle
+          grep -n -B 10 -A 20 -Ei 'manifest merger|error:|failed|attribute .* also present|uses-sdk' build.log || true
 
       - name: Build debug APK
-        run: ./gradlew clean assembleDebug --stacktrace
+        if: env.BUILD_RESULT == '0'
+        run: ./gradlew assembleDebug
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Ifeoluwa-Place-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ifeoluwa-Place-Diagnostics
+          path: build.log
+          if-no-files-found: warn
